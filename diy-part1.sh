@@ -346,6 +346,14 @@ if [ "$USES_IMMORTAL_LUCI" != "true" ]; then
   fi
 fi
 
+# 推进 packages feed 到包含 rust "disable ci llvm download" 修复的上游提交
+# 仅当当前仍是旧 pin 时才替换，避免以后上游更新 pin 后被反向降级
+if [ -f feeds.conf.default ] && \
+   grep -q 'immortalwrt/packages\.git\^7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c' feeds.conf.default; then
+  sed -i 's#immortalwrt/packages\.git\^7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c#immortalwrt/packages.git^a8bb6e7864de58165d50f1251a659ff7d53f2a20#' feeds.conf.default
+  echo "✅ packages feed 已推进到 a8bb6e78（含 rust ci-llvm 修复）"
+fi
+
 echo "=========================================="
 echo "diy-part1.sh 完成"
 echo "=========================================="
