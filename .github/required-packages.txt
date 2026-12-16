@@ -184,3 +184,10 @@ rtl9617c-iptv-msd
 # 状态页温度挂件（rtl9617c_toys feed）
 # ---------------------------------------------------------------
 luci-app-rtl9617c-status-temp
+
+# dae
+luci-app-dae
+kmod-sched-bpf
+kmod-veth
+kmod-sched-core
+kmod-xdp-sockets-diag
