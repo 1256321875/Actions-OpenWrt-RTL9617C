@@ -148,6 +148,14 @@ else
   exit 1
 fi
 
+# --- Honk 透明代理 feed（kenzok8/openwrt-honk）---
+# 依赖的 v2ray-geoip / v2ray-geosite 在 immortalwrt/packages 的 v2ray-geodata 里已有，
+# 不要加 kenzok8/small（会与现有包重名冲突）
+if ! grep -q 'src-git honk ' feeds.conf.default; then
+  echo 'src-git honk https://github.com/kenzok8/openwrt-honk.git' >> feeds.conf.default
+  echo "✅ 已追加 honk feed"
+fi
+
 # ---------------------------------------------------------
 # 插件开关
 # ---------------------------------------------------------
@@ -313,6 +321,7 @@ if [ "$ADD_EASYTIER" = "true" ]; then
   fi
   rm -rf "$ET_TMP"
 fi
+
 
 # ---------------------------------------------------------
 # 校验：默认开启的插件必须拉到，否则 defconfig 会静默剔除
