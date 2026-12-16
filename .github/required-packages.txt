@@ -191,3 +191,10 @@ kmod-sched-bpf
 kmod-veth
 kmod-sched-core
 kmod-xdp-sockets-diag
+
+# oxidns
+luci-app-oxidns
+luci-i18n-oxidns-zh-cn
+# easytier
+luci-app-easytier
+luci-i18n-easytier-zh-cn
