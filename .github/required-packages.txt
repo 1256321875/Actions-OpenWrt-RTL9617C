@@ -185,16 +185,20 @@ rtl9617c-iptv-msd
 # ---------------------------------------------------------------
 luci-app-rtl9617c-status-temp
 
-# dae
-luci-app-dae
+# honk
+honk
+luci-app-honk
+kmod-sched-core
 kmod-sched-bpf
 kmod-veth
-kmod-sched-core
-kmod-xdp-sockets-diag
+kmod-nft-queue
+v2ray-geoip
+v2ray-geosite
 
 # oxidns
 luci-app-oxidns
 luci-i18n-oxidns-zh-cn
 # easytier
+easytier
 luci-app-easytier
 luci-i18n-easytier-zh-cn
