@@ -160,6 +160,9 @@ ADD_OPENCLASH=false     # luci-app-openclash ⚠ 依赖 Ruby/Rust，编译极慢
 ADD_MOSDNS=false        # luci-app-mosdns
 ADD_LUCKY=false         # luci-app-lucky（DDNS + socat）
 
+ADD_OXIDNS=true         # oxidns
+ADD_EASYTIER=true       # easytier
+
 USES_IMMORTAL_LUCI=false
 if [ -f feeds.conf.default ] && grep -qi 'immortalwrt/luci' feeds.conf.default; then
   USES_IMMORTAL_LUCI=true
@@ -286,6 +289,29 @@ if [ "$ADD_GECOOSAC" = "true" ]; then
     exit 1
   fi
   rm -rf "$GECO_TMP"
+fi
+
+# --- OxiDNS：纯 LuCI 插件（Makefile 用 $(TOPDIR)/feeds/luci/luci.mk） ---
+if [ "$ADD_OXIDNS" = "true" ]; then
+  clone https://github.com/svenshi/luci-app-oxidns "$PKG_DIR/luci-app-oxidns" main
+  [ -f "$PKG_DIR/luci-app-oxidns/Makefile" ] || { echo "::error::luci-app-oxidns 未拉到"; exit 1; }
+fi
+
+# --- EasyTier：仓库内有 easytier / easytier-noweb / luci-app-easytier + 共享 version.mk ---
+if [ "$ADD_EASYTIER" = "true" ]; then
+  ET_TMP="$(mktemp -d)/easytier-src"
+  if clone https://github.com/EasyTier/luci-app-easytier "$ET_TMP" main \
+     && [ -f "$ET_TMP/easytier/Makefile" ] \
+     && [ -f "$ET_TMP/luci-app-easytier/Makefile" ]; then
+    rm -rf "$PKG_DIR/easytier" "$PKG_DIR/luci-app-easytier"
+    cp -r "$ET_TMP/easytier" "$PKG_DIR/easytier"
+    cp -r "$ET_TMP/luci-app-easytier" "$PKG_DIR/luci-app-easytier"
+    cp -f "$ET_TMP/version.mk" "$PKG_DIR/version.mk"   # 两个 Makefile 都 -include ../version.mk，必须一起带上
+    echo "✅ 已就绪: easytier / luci-app-easytier"
+  else
+    echo "::error::EasyTier 拉取失败或结构变化"; exit 1
+  fi
+  rm -rf "$ET_TMP"
 fi
 
 # ---------------------------------------------------------
