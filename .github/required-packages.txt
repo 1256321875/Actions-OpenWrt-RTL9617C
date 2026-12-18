@@ -5,7 +5,7 @@
 #   !name               → 必须**不**启用（防撞车）
 #   # 开头 / 空行        → 忽略
 #
-# RTL9617C 全套原生 PON/PE/QoS-v2 + frpc + zerotier + homeproxy + gecoosac(集客AC)
+# RTL9617C 全套原生 PON/PE/QoS-v2 + honk + oxidns + easytier + 上游新插件
 
 # ---------------------------------------------------------------
 # RTL9617C 原生 PON / PE 协处理器 / QoS-v2 硬件流控与 DPI
@@ -17,22 +17,6 @@ rtl9617c-pe-offload
 luci-app-rtl9617c-pon
 luci-app-rtl9617c-qos-v2
 luci-app-rtl9617c-pe
-
-# ---------------------------------------------------------------
-# for-zhangbin 插件组合
-luci-app-frpc
-frpc
-luci-app-zerotier
-zerotier
-luci-app-homeproxy
-sing-box-tiny
-
-# 集客 AC：两个目录必须同时在（luci 界面的 LUCI_DEPENDS 依赖 gecoosac
-# 及其 PROVIDES），漏一个依赖就解析失败 → 整包被静默剔除
-luci-app-gecoosac
-gecoosac
-openssl-util
-coreutils-timeout
 
 # 硬件转发 / 隧道 / BBR 基础链路
 kmod-nf-flow
@@ -70,9 +54,6 @@ ucode-mod-lua
 !dnsmasq_full_ipset
 dnsmasq
 ip-full
-luci-i18n-frpc-zh-cn
-luci-i18n-zerotier-zh-cn
-luci-i18n-homeproxy-zh-cn
 luci-app-upnp
 luci-i18n-upnp-zh-cn
 kmod-nft-bridge
@@ -134,17 +115,6 @@ librt
 kmod-ovpn-backports
 
 # ---------------------------------------------------------------
-# FTTR 插件（设备：天邑 TYFZA1 / RTL9617C）
-# 后端 LazuliKao/openwrt-fttr @ feat/tianyi-tyfza1
-# 界面 crysister/luci-app-rtl9617c-fttr @ package
-# ---------------------------------------------------------------
-openwrt-fttr
-luci-app-fttr
-kmod-tyfza1-cane-fpga
-squashfs-tools-unsquashfs
-!tyfza1-fttr-olt
-
-# ---------------------------------------------------------------
 # RTL9617C 原生 FXS 电话口 + H.248 语音网关（TYFZA1 现已可用）
 # 注意：audio-support 是 kmod-sound-core 的非 + 前缀依赖，必须显式启用
 # fxs-h248 与 fxs-v90d 独占互锁，只允许 H.248
@@ -166,11 +136,6 @@ pkg-installer
 luci-app-pkg-installer
 
 # ---------------------------------------------------------------
-# Squishy Bird 小游戏（dhxdltx/luci-app-squishybird，src-link feed: squishybird）
-# ---------------------------------------------------------------
-luci-app-squishybird
-
-# ---------------------------------------------------------------
 # IPTV v2 融合套件（rtl9617c feed: luci-app-rtl9617c-iptv-v2）
 # 注：WITH_RTP2HTTPD 依赖 rtp2httpd 只存在于 immortalwrt/packages，
 #     默认源码 lyq1996 的官方 feed 没有，故显式关闭，只校验主包与两个子包。
@@ -184,6 +149,19 @@ rtl9617c-iptv-msd
 # 状态页温度挂件（rtl9617c_toys feed）
 # ---------------------------------------------------------------
 luci-app-rtl9617c-status-temp
+
+# ---------------------------------------------------------------
+# 上游新插件（rtl9617c / rtl9617c_toys feed 自带）
+# multiwan 手动声明 i18n 包；client-stats / pon-bridge 由 luci.mk 生成 i18n 包
+# ---------------------------------------------------------------
+kmod-macvlan
+rtl9617c-mwan-tcn
+luci-app-rtl9617c-multiwan
+luci-i18n-rtl9617c-multiwan-zh-cn
+luci-app-rtl9617c-client-stats
+luci-i18n-rtl9617c-client-stats-zh-cn
+luci-app-rtl9617c-pon-bridge
+luci-i18n-rtl9617c-pon-bridge-zh-cn
 
 # honk
 honk
