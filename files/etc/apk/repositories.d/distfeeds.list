@@ -1,4 +1,6 @@
 # ImmortalWrt SNAPSHOT apk 软件源 —— 南京大学镜像（mirror.nju.edu.cn）
+# 选择依据：5 个标准 feed 与官方 downloads.immortalwrt.org 字节级一致
+# （SHA-256 与 Last-Modified 均相同），实测 ~1.4 MB/s（官方约 0.12 MB/s）。
 # 仅保留公开可用的 5 个标准 feed：rtl9617c target、honk、fttr、rtl9617c_toys、
 # ipk_installer、squishybird、video 等 feed 在官方及镜像站不存在（404），
 # 对应软件包已内置在固件内；如需长期追加自定义源，请写入同目录 customfeeds.list。
