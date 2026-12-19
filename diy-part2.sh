@@ -6,6 +6,7 @@
 #
 #   1) 时区 Asia/Shanghai (CST-8)
 #   2) 校验 files/www/iptv.m3u8 是否被带入（只校验，不生成）
+#   3) 修补 honk control.sh：识别 modules.builtin 中无路径前缀的 sch_ingress（否则 preflight 误报缺模块）
 #
 # 本仓库原则：**除下面这两项，其余全部保持 ponwrt 上游默认**。
 #   - 不改默认 LAN 地址（上游 192.168.1.1）
@@ -53,6 +54,38 @@ if [ -f "$IPTV" ]; then
   fi
 else
   echo "::warning::files/www/iptv.m3u8 不存在，固件将不含 IPTV 列表"
+fi
+
+# ---------------------------------------------------------
+# 3. 修补 honk 的 modules.builtin 检测（sch_ingress 在当前内核里是内置编译 =y）
+#    OpenWrt 生成的 /lib/modules/$(uname -r)/modules.builtin 条目没有路径前缀
+#    （形如 "sch_ingress.ko"），而 honk control.sh 的 module_available() 只匹配
+#    "/sch_ingress.ko"，preflight 会误报“缺少内核模块 sch_ingress”，导致启不来。
+#    补丁把正则改为 (^|/) 两种形式都能匹配；上游若已修复则自动跳过。
+# ---------------------------------------------------------
+HONK_CTL="package/feeds/honk/honk/files/control.sh"
+[ -f "$HONK_CTL" ] || HONK_CTL="feeds/honk/honk/files/control.sh"
+if [ -f "$HONK_CTL" ]; then
+  OLD_RE_GREP='grep -Eq "/${1}\.ko$|/${module_path}\.ko$"'
+  NEW_RE_GREP='grep -Eq "(^|/)${1}\.ko$|(^|/)${module_path}\.ko$"'
+  if grep -Fq "$OLD_RE_GREP" "$HONK_CTL"; then
+    # 用 awk 的字面量替换（index/substr），避开 sed 对 $ 与反斜杠的转义差异
+    OLD="$OLD_RE_GREP" NEW="$NEW_RE_GREP" awk '
+      BEGIN { old = ENVIRON["OLD"]; new = ENVIRON["NEW"] }
+      { p = index($0, old); if (p > 0) $0 = substr($0, 1, p - 1) new substr($0, p + length(old)); print }
+    ' "$HONK_CTL" > "$HONK_CTL.tmp" && mv "$HONK_CTL.tmp" "$HONK_CTL"
+    echo "✅ 已修补 honk control.sh：modules.builtin 无路径前缀也能识别（sch_ingress 内置）"
+  elif grep -Fq "$NEW_RE_GREP" "$HONK_CTL"; then
+    echo "✅ honk control.sh 已包含 modules.builtin 修补"
+  else
+    echo "::warning::honk control.sh 未找到预期的 modules.builtin 检测行（上游可能已改动），请人工确认"
+  fi
+  if grep -Fq "$OLD_RE_GREP" "$HONK_CTL"; then
+    echo "::error::honk control.sh 修补失败：旧检测逻辑仍存在"
+    exit 1
+  fi
+else
+  echo "::warning::未找到 honk control.sh，跳过 sch_ingress 内置检测修补"
 fi
 
 echo "=========================================="
