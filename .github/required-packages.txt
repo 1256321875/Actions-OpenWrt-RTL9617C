@@ -180,3 +180,14 @@ luci-i18n-oxidns-zh-cn
 easytier
 luci-app-easytier
 luci-i18n-easytier-zh-cn
+
+# ---------------------------------------------------------------
+# Vantage 主题/仪表盘（anothaDev/luci-theme-vantage feed，diy-part1.sh 锁定 v1.4.0）
+# Lumen 边缘网关（xxosdev/luci-app-lumen，diy-part1.sh 克隆到 package/custom，v1.2.1-r9）
+# 任何一个被 defconfig 静默剔除（依赖缺失 / feed 没拉到 / 版本拼写变化）都会在这里失败
+# ---------------------------------------------------------------
+luci-theme-vantage
+luci-app-vantage
+luci-i18n-vantage-zh-cn
+luci-i18n-vantage-theme-zh-cn
+luci-app-lumen
