@@ -2,20 +2,40 @@
 # https://github.com/P3TERX/Actions-OpenWrt
 #
 # File: .github/workflows/update-checker.yml
-# Description: Source code update checker（只提醒，不自动构建）
+# Description: 上游提交巡检 + 自动构建（RTL9617C：仅 PT1500-H10-CT + TYFCA1 两款）
 #
-# Copyright (c) 2019-2024 P3TERX <https://p3terx.com>
+# 行为：
+#   每 6 小时检查一次上游（默认 crysister/rtl9617c-immortalwrt@master，
+#   即本仓库近期 Release 实际使用的源码；连同 feeds.conf.default 里
+#   rtl9617c / rtl9617c_toys 两个 feed 的当前提交一起算「上游指纹」）。
+#   若最近 10 条 Release 里没有任何一条同时满足：
+#       1) 正文含 `- 上游指纹: <当前指纹>`
+#       2) 正文含 `- 机型: `<BUILD_PROFILE>``（当前 = PT1500-H10 + TYFCA1 组合）
+#   并且当前没有排队/运行中的 openwrt-builder 构建 →
+#       自动 gh workflow run openwrt-builder.yml -f profile=<BUILD_PROFILE>
+#       （同一次构建里编这两款，产出两份固件放进同一个 Release）。
 #
-# This is free software, licensed under the MIT License.
-# See /LICENSE for more information.
+# 为什么用 Release 正文当状态，而不是 actions/cache：
+#   cache 7 天不访问或被配额驱逐会丢记录，导致同一上游被重复触发构建；
+#   Release 随产物长期保留；构建失败不会产生新 Release，下一轮（6 小时后）自动重试。
+#
+# 想换监听对象（例如改为 lyq1996/rtl9617c-openwrt@refactor）：
+#   改下面 env 的 UPSTREAM_REPO / UPSTREAM_BRANCH / BUILD_SOURCE 三行即可。
+# 想改编译范围：改 BUILD_PROFILE 一行（单款填机型名；多款用 + 连接，如
+#   youhua_pt1500_h10_2p5g+tianyi_tyfca1_2p5g；不要再填 all）。
 #
 
 name: Update Checker
 
 env:
-  # 跟随 lyq1996/rtl9617c-openwrt 上游；有新的提交时只发提醒，不自动触发构建
-  REPO_URL: https://github.com/lyq1996/rtl9617c-openwrt
-  REPO_BRANCH: refactor
+  # 被监听的上游（github owner/repo 与分支）
+  UPSTREAM_REPO: crysister/rtl9617c-immortalwrt
+  UPSTREAM_BRANCH: master
+  # 触发 openwrt-builder.yml 时传入的 source（与 workflow_dispatch 下拉一致）
+  BUILD_SOURCE: crysister/rtl9617c-immortalwrt
+  # 自动构建范围：一次编这两款（+ 连接；builder 会一次构建出两份固件、共用一个 Release）
+  BUILD_PROFILE: youhua_pt1500_h10_2p5g+tianyi_tyfca1_2p5g
+  BUILDER_WORKFLOW: openwrt-builder.yml
 
 on:
   workflow_dispatch:
@@ -24,95 +44,129 @@ on:
     # ⚠ schedule 只在默认分支（main）上的 workflow 文件生效。
     - cron: 0 */6 * * *
 
-# 最小权限：本工作流只做「读上游 + 读缓存」，不写仓库、不发 dispatch、
-# 不删运行记录，所以 contents: read 就够。
-# （上一版因为要发 repository_dispatch 才需要 contents: write，现已去掉。）
+# actions: write  —— gh workflow run 触发固件构建（GITHUB_TOKEN 对 workflow_dispatch 有效）
+# contents: read  —— 列 Release / 读 Release 正文
 permissions:
+  actions: write
   contents: read
 
 jobs:
   check:
-    # 钉版本而不是 ubuntu-latest：
-    #   ubuntu-latest 2026-11 起正在切 Ubuntu 26.04（实测某个 run 跑在 26.04.1 上），
-    #   而两个编译 workflow 钉的是 ubuntu-24.04。这里只用 git + API，钉住更可控。
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
 
     steps:
+    - name: Checkout
+      uses: actions/checkout@main
 
-    - name: Get Commit Hash
+    - name: Get Upstream Commit
       id: getHash
       run: |
-        git clone --depth 1 $REPO_URL -b $REPO_BRANCH .
-        HASH=$(git rev-parse HEAD)
+        git clone --depth 1 -b "$UPSTREAM_BRANCH" "https://github.com/${UPSTREAM_REPO}.git" upstream
+        HASH=$(git -C upstream rev-parse HEAD)
         echo "commitHash=$HASH" >> "$GITHUB_OUTPUT"
         echo "shortHash=${HASH:0:8}" >> "$GITHUB_OUTPUT"
-        echo "上游 $REPO_BRANCH = $HASH"
-        # 拿一下提交摘要，写进 Summary 方便判断这次更新值不值得跟
-        echo "subject=$(git log -1 --pretty=%s)" >> "$GITHUB_OUTPUT"
-        echo "date=$(git log -1 --pretty=%cI)" >> "$GITHUB_OUTPUT"
+        echo "subject=$(git -C upstream log -1 --pretty=%s)" >> "$GITHUB_OUTPUT"
+        echo "date=$(git -C upstream log -1 --pretty=%cI)" >> "$GITHUB_OUTPUT"
+        echo "上游 ${UPSTREAM_REPO}@${UPSTREAM_BRANCH} = ${HASH}"
 
-    - name: Compare Commit Hash
-      id: cacheHash
-      # v5 = Node 24 运行时。v4 是 Node 20，已被 GitHub 弃用并强制降级执行 + 告警。
-      uses: actions/cache@v5
-      with:
-        path: .commitHash
-        key: commitHash_${{ steps.getHash.outputs.commitHash }}
-
-    # ⚠ 这里刻意「不」发 repository_dispatch。
-    #
-    # 原因：repository_dispatch 只能触发默认分支（main）上的 workflow，API 没有
-    # 指定 ref 的选项。而本仓库的三条分支是：
-    #   main          = 纯上游镜像 + 无插件（纯净基线）
-    #   for-zhangbin  = frpc + zerotier + homeproxy + gecoosac
-    #   for-maym      = homeproxy + tailscale-community
-    # 自动构建只可能打到 main，产出的是不带插件的固件，对你没实际用处；
-    # 反而每次上游更新都白烧一次 Actions 时长（main 一编就是 1 小时起）。
-    #
-    # 所以这里改成：检测到新提交 → 写 Summary + 打一条 ⚠️ warning 注解，
-    # 由人工去 Actions 页面手动挑分支触发 PonWrt Builder。
-    - name: Save New Commit Hash
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      env:
-        COMMIT_HASH: ${{ steps.getHash.outputs.commitHash }}
+    - name: Compute Upstream Fingerprint
+      id: fp
       run: |
-        echo "${COMMIT_HASH}" | tee .commitHash
+        # 与 openwrt-builder.yml「计算上游指纹」使用同一份脚本、同一种输出格式
+        FP=$(bash "$GITHUB_WORKSPACE/.github/scripts/9617-upstream-fingerprint.sh" "$GITHUB_WORKSPACE/upstream")
+        echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
+        echo "上游指纹: $FP"
 
-    - name: Report update
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      # 提交标题由第三方仓库控制，可能含反引号 / $ / 引号。
-      # 一律通过 env 传入，绝不能直接展开进 run 的脚本正文里。
+    - name: Check Already Built
+      id: built
       env:
-        COMMIT_HASH: ${{ steps.getHash.outputs.commitHash }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        FP: ${{ steps.fp.outputs.fingerprint }}
+        TARGET: ${{ env.BUILD_PROFILE }}
+      run: |
+        # 在最近 10 条 Release 里找「同一上游指纹 + 同一机型组合（BUILD_PROFILE）」的发布记录
+        built=false
+        tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 10 --json tagName --jq '.[].tagName' 2>/dev/null || true)"
+        for tag in $tags; do
+          body="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' 2>/dev/null || true)"
+          if printf '%s\n' "$body" | grep -Fq "$FP" && printf '%s\n' "$body" | grep -Fq "机型: \`${TARGET}\`"; then
+            built=true
+            echo "已存在目标机型 Release: $tag"
+            break
+          fi
+        done
+        echo "built=$built" >> "$GITHUB_OUTPUT"
+
+    - name: Check Running Build
+      id: running
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        # 还有 queued / in_progress / waiting / pending 的固件构建时不重复触发
+        n="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$BUILDER_WORKFLOW" --limit 30 --json status --jq '[.[] | select(.status != "completed")] | length' 2>/dev/null || echo 0)"
+        echo "非 completed 的固件构建数: ${n:-0}"
+        if [ "${n:-0}" -gt 0 ]; then
+          echo "running=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "running=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Trigger Target-Profile Build
+      id: trigger
+      if: steps.built.outputs.built == 'false' && steps.running.outputs.running == 'false'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        SHORT_HASH: ${{ steps.getHash.outputs.shortHash }}
+      run: |
+        gh workflow run "$BUILDER_WORKFLOW" \
+          --repo "$GITHUB_REPOSITORY" \
+          --ref main \
+          -f source="$BUILD_SOURCE" \
+          -f branch=auto \
+          -f soc=rtl9617c \
+          -f profile="$BUILD_PROFILE" \
+          -f config_file=auto \
+          -f upload_release=true \
+          -f reuse_toolchain=true
+        echo "triggered=true" >> "$GITHUB_OUTPUT"
+        echo "::notice title=已触发目标机型构建::上游 ${UPSTREAM_REPO}@${UPSTREAM_BRANCH} 有新内容（${SHORT_HASH}），已触发 ${BUILDER_WORKFLOW}（profile=${BUILD_PROFILE}）"
+
+    - name: Report
+      if: always()
+      env:
+        HASH: ${{ steps.getHash.outputs.commitHash }}
         SHORT_HASH: ${{ steps.getHash.outputs.shortHash }}
         COMMIT_DATE: ${{ steps.getHash.outputs.date }}
         COMMIT_SUBJECT: ${{ steps.getHash.outputs.subject }}
+        FINGERPRINT: ${{ steps.fp.outputs.fingerprint }}
+        BUILT: ${{ steps.built.outputs.built }}
+        RUNNING: ${{ steps.running.outputs.running }}
+        TRIGGERED: ${{ steps.trigger.outputs.triggered }}
       run: |
         {
-          echo "## ⚠️ RTL9617C OpenWrt 上游有新的提交"
+          echo "## RTL9617C 上游巡检"
           echo ""
           echo "| 项 | 值 |"
           echo "| --- | --- |"
-          echo "| 上游 | \`${REPO_URL}\` / \`${REPO_BRANCH}\` |"
-          echo "| 新提交 | \`${COMMIT_HASH}\` |"
+          echo "| 上游 | \`${UPSTREAM_REPO}@${UPSTREAM_BRANCH}\` |"
+          echo "| HEAD | \`${HASH}\` |"
           echo "| 提交时间 | \`${COMMIT_DATE}\` |"
           echo "| 摘要 | ${COMMIT_SUBJECT//|/\\|} |"
+          echo "| 上游指纹 | \`${FINGERPRINT}\` |"
+          echo "| 自动构建机型 | \`${BUILD_PROFILE}\` |"
+          echo "| 已有同指纹目标机型 Release | ${BUILT:-unknown} |"
+          echo "| 有构建进行中 | ${RUNNING:-unknown} |"
           echo ""
-          echo "本工作流只做提醒，不自动触发构建。请手动触发："
-          echo ""
-          echo "- [RTL9617C OpenWrt Builder](../../actions/workflows/openwrt-builder.yml) — 选机型编译"
-          echo "- [Toolchain Builder](../../actions/workflows/toolchain-builder.yml) — 上游换了工具链版本时先编工具链"
-        } >> "$GITHUB_STEP_SUMMARY"
-
-        echo "::warning title=RTL9617C 上游有更新::新提交 ${SHORT_HASH} — ${COMMIT_SUBJECT}。请手动触发 RTL9617C OpenWrt Builder。"
-
-    - name: Report no change
-      if: steps.cacheHash.outputs.cache-hit == 'true'
-      env:
-        COMMIT_HASH: ${{ steps.getHash.outputs.commitHash }}
-      run: |
-        {
-          echo "## ✅ 上游无变化"
-          echo ""
-          echo "\`${COMMIT_HASH}\` 已经构建过，跳过。"
+          if [ "${TRIGGERED}" = "true" ]; then
+            echo "✅ 已自动触发 **RTL9617C OpenWrt Builder**（\`profile=${BUILD_PROFILE}\`，一次编出这两款固件并发布同一个 Release）。"
+            echo ""
+            echo "查看：[Actions](../../actions/workflows/${BUILDER_WORKFLOW})"
+          elif [ "${BUILT}" = "true" ]; then
+            echo "✅ 该上游指纹已有目标机型（\`${BUILD_PROFILE}\`）Release，跳过。"
+          elif [ "${RUNNING}" = "true" ]; then
+            echo "⏳ 已有固件构建在排队/运行，本轮跳过，下一轮再判断。"
+          else
+            echo "⚠️ 本轮未触发构建，请查看上方步骤日志。"
+          fi
         } >> "$GITHUB_STEP_SUMMARY"

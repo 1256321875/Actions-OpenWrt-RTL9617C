@@ -34,22 +34,25 @@ on:
         options:
           - rtl9617c
       profile:
-        description: '机型（常用机型直接选；all=全部机型）'
+        description: '机型（常用机型直接选；A+B=一次同时编两款；all=全部机型）'
         required: true
-        default: 'youhua_pt1500_h10_2p5g'
+        default: 'youhua_pt1500_h10_2p5g+tianyi_tyfca1_2p5g'
         type: choice
         options:
-          # ---- rtl9617c（lyq1996 / crysister 两源码都支持）----
+          # ---- 自动巡检默认编译的两款（PT1500-H10-CT + TYFCA1，一次编出两份固件）----
+          - youhua_pt1500_h10_2p5g+tianyi_tyfca1_2p5g
+          # ---- 单机型 ----
           - youhua_pt1500_h10_2p5g
           - youhua_pt1500_h01_2p5g
           - youhua_pt1570_h10_cu_2p5g
+          - youhua_pt1570_h10_ct_2p5g
           - tianyi_tyfza1_2p5g
           - tianyi_tyfca1_2p5g
           - youhua_pt1570_r10_4ge
           - tianyi_tyfza1_4ge
           - tianyi_tyfza1_2p5g_asic
           - tianyi_tyfza1_4ge_asic
-          # ---- 全部 ----
+          # ---- 全部 10 款（仅手动使用，耗时/占盘最大；Update Checker 不再用它）----
           - all
       profile_custom:
         description: '机型（自定义，填了则覆盖上面的选择；一般留空）'
@@ -79,10 +82,11 @@ on:
 # =========================================================
 # 机型表（与上面 profile 下拉的 options 一一对应，改机型时两处一起改）
 #
-#   rtl9617c/generic —— lyq1996 / crysister 两源码都支持（9 个）:
+#   rtl9617c/generic —— lyq1996 / crysister 两源码都支持（10 个）:
 #     youhua_pt1500_h10_2p5g   （友华 PT1500-H10 2.5G，含原生 FXS 电话口）
 #     youhua_pt1500_h01_2p5g   （友华 PT1500-H01 2.5G，无电话口）
 #     youhua_pt1570_h10_cu_2p5g（友华 PT1570-H10-CU 2.5G，Wi-Fi 6 + WFO）
+#     youhua_pt1570_h10_ct_2p5g（友华 PT1570-H10-CT 2.5G，Wi-Fi 6 + WFO，电信版）
 #     tianyi_tyfza1_2p5g       （天邑 TYFZA1 2.5G FPGA，Wi-Fi 6 + WFO + FXS）
 #     tianyi_tyfca1_2p5g       （天邑 TYFCA1 2.5G GPON ONT / RTL9607DM，新机型）
 #     youhua_pt1570_r10_4ge    （友华 PT1570-R10 4GE，Wi-Fi 6 + WFO）
@@ -95,6 +99,10 @@ on:
 #
 # ⚠ 上游新增机型时，这里、profile.options 和下面的 ALLOWED 都要补，
 #   否则下拉里选不到 / 校验会被拒。
+#
+# profile 支持 A+B 组合（如 youhua_pt1500_h10_2p5g+tianyi_tyfca1_2p5g）：
+#   同一次构建里 MULTI_PROFILE=y 勾中多台，生成多份固件、共用同一份 Release；
+#   Update Checker 自动构建默认就用上面这个 PT1500-H10 + TYFCA1 组合。
 # =========================================================
 
 env:
@@ -110,8 +118,8 @@ env:
   DIY_P2_SH: diy-part2.sh
 
   SOC: ${{ github.event.inputs.soc || 'rtl9617c' }}
-  # 机型：下拉选择优先，profile_custom 填了则覆盖（用于 all 之外的临时机型）
-  PROFILE: ${{ github.event.inputs.profile_custom || github.event.inputs.profile || 'youhua_pt1500_h10_2p5g' }}
+  # 机型：下拉选择优先，profile_custom 填了则覆盖（支持 A+B 多款、all 全部、单机型）
+  PROFILE: ${{ github.event.inputs.profile_custom || github.event.inputs.profile || 'youhua_pt1500_h10_2p5g+tianyi_tyfca1_2p5g' }}
   CONFIG_NAME: ${{ github.event.inputs.config_file || 'auto' }}
 
   UPLOAD_BIN_DIR: false
@@ -153,27 +161,47 @@ jobs:
         echo "=========================================="
         # 机型必须属于所选 SoC，否则后面 defconfig 会静默剔除 TARGET_DEVICE
         case "${SOC}" in
-          rtl9617c) ALLOWED="youhua_pt1500_h10_2p5g youhua_pt1500_h01_2p5g youhua_pt1570_h10_cu_2p5g tianyi_tyfza1_2p5g tianyi_tyfca1_2p5g youhua_pt1570_r10_4ge tianyi_tyfza1_4ge tianyi_tyfza1_2p5g_asic tianyi_tyfza1_4ge_asic all" ;;
+          rtl9617c) ALLOWED="youhua_pt1500_h10_2p5g youhua_pt1500_h01_2p5g youhua_pt1570_h10_cu_2p5g youhua_pt1570_h10_ct_2p5g tianyi_tyfza1_2p5g tianyi_tyfca1_2p5g youhua_pt1570_r10_4ge tianyi_tyfza1_4ge tianyi_tyfza1_2p5g_asic tianyi_tyfza1_4ge_asic all" ;;
           *) echo "::error::未知 SoC: ${SOC}（只支持 rtl9617c）"; exit 1 ;;
         esac
-        ok=0
-        for d in $ALLOWED; do [ "$d" = "${PROFILE}" ] && ok=1 && break; done
-        if [ "$ok" != "1" ]; then
-          echo "::error::profile '${PROFILE}' 不属于 ${SOC}，可选：$ALLOWED"
-          exit 1
-        fi
         # 旧版只有 crysister/immortalwrt 定义了 4GE / ASIC 三个 TYFZA1 变体，
         # 曾在此拦截 lyq1996/openwrt 上的误选。2026-12-06 起 lyq1996/refactor
         # 已补齐这三个机型（与 crysister 机型表对齐），该限制已取消。
         # 保留空列表占位：若将来某机型再次只被单个源码支持，填回即可复用这段检查。
         # fork 由用户自己保证设备表，始终不做限制。
         IMMORTAL_ONLY=""
-        for d in $IMMORTAL_ONLY; do
-          if [ "$d" = "${PROFILE}" ] && [ "${SOURCE}" != "crysister/rtl9617c-immortalwrt" ] && [ "${SOURCE}" != "fork" ]; then
-            echo "::error::机型 ${PROFILE} 当前源码 ${SOURCE} 无此设备定义。请切换 source 或改用其他机型"
+        # profile 支持 A+B（或 A,B）多机型写法：按 + / , 拆开后逐项校验
+        PROFILES=()
+        while IFS= read -r p; do
+          [ -n "$p" ] && PROFILES+=("$p")
+        done < <(printf '%s\n' "${PROFILE}" | tr ',+' '\n\n')
+        if [ "${#PROFILES[@]}" -eq 0 ]; then
+          echo "::error::profile 为空"
+          exit 1
+        fi
+        if [ "${#PROFILES[@]}" -gt 1 ]; then
+          for p in "${PROFILES[@]}"; do
+            if [ "$p" = "all" ]; then
+              echo "::error::profile=all 不能与具体机型混写"
+              exit 1
+            fi
+          done
+        fi
+        for p in "${PROFILES[@]}"; do
+          ok=0
+          for d in $ALLOWED; do [ "$d" = "$p" ] && ok=1 && break; done
+          if [ "$ok" != "1" ]; then
+            echo "::error::profile '${p}' 不属于 ${SOC}，可选：$ALLOWED"
             exit 1
           fi
+          for d in $IMMORTAL_ONLY; do
+            if [ "$d" = "$p" ] && [ "${SOURCE}" != "crysister/rtl9617c-immortalwrt" ] && [ "${SOURCE}" != "fork" ]; then
+              echo "::error::机型 ${p} 当前源码 ${SOURCE} 无此设备定义。请切换 source 或改用其他机型"
+              exit 1
+            fi
+          done
         done
+        echo "机型清单  : ${PROFILES[*]}（${#PROFILES[@]} 款）"
 
     - name: 编译环境准备
       # 与 Toolchain Builder 共用同一个 composite action，避免 apt 依赖列表两处各写一份
@@ -190,6 +218,17 @@ jobs:
         cd openwrt
         echo "上游提交: $(git rev-parse --short HEAD)"
         git log -1 --pretty=format:'  日期: %ci%n  标题: %s%n'
+
+    - name: 计算上游指纹
+      id: upstream
+      run: |
+        # 主树 HEAD + feeds.conf.default 里 rtl9617c / rtl9617c_toys feed 当前指向的提交。
+        # 写进 Release 正文，update-checker.yml 用同一份脚本 + 同样的字符串比对，
+        # 因此「主树或 feed 任一有更新」都会触发下一轮自动构建（Update Checker 只编 PT1500-H10 + TYFCA1）。
+        FP=$(bash "$GITHUB_WORKSPACE/.github/scripts/9617-upstream-fingerprint.sh" /workdir/openwrt)
+        echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
+        echo "UPSTREAM_FINGERPRINT=$FP" >> "$GITHUB_ENV"
+        echo "上游指纹: $FP"
 
     - name: Load custom feeds
       run: |
@@ -333,6 +372,20 @@ jobs:
         sed -i -E "/^CONFIG_TARGET_MULTI_PROFILE|^# CONFIG_TARGET_MULTI_PROFILE/d" .config
         sed -i -E "/^CONFIG_TARGET_PER_DEVICE_ROOTFS|^# CONFIG_TARGET_PER_DEVICE_ROOTFS/d" .config
 
+        # 解析机型清单：all=全部；A+B（或 A,B）=同时编多款；单个=单机型
+        PROFILES=()
+        if [ "${PROFILE}" = "all" ]; then
+          PROFILES=(all)
+        else
+          while IFS= read -r p; do
+            [ -n "$p" ] && PROFILES+=("$p")
+          done < <(printf '%s\n' "${PROFILE}" | tr ',+' '\n\n')
+        fi
+        if [ "${#PROFILES[@]}" -eq 0 ]; then
+          echo "::error::profile 为空"
+          exit 1
+        fi
+
         {
           echo "CONFIG_TARGET_rtl9617c=y"
           echo "CONFIG_TARGET_rtl9617c_generic=y"
@@ -344,10 +397,12 @@ jobs:
             echo "CONFIG_TARGET_ALL_PROFILES=n"
             echo "CONFIG_TARGET_MULTI_PROFILE=y"
             echo "CONFIG_TARGET_PER_DEVICE_ROOTFS=y"
-            # (B) 里只勾这一台
-            echo "CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${PROFILE}=y"
-            # 清空 per-device 的包覆盖，让 image/Makefile 的 DEVICE_PACKAGES 原样生效
-            echo "CONFIG_TARGET_DEVICE_PACKAGES_rtl9617c_generic_DEVICE_${PROFILE}=\"\""
+            # (B) 里勾中选定的每一台（单机型只有一项，A+B 多机型时各勾一项）
+            for p in "${PROFILES[@]}"; do
+              echo "CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${p}=y"
+              # 清空 per-device 的包覆盖，让 image/Makefile 的 DEVICE_PACKAGES 原样生效
+              echo "CONFIG_TARGET_DEVICE_PACKAGES_rtl9617c_generic_DEVICE_${p}=\"\""
+            done
           fi
         } >> .config
 
@@ -402,25 +457,28 @@ jobs:
             exit 1
           fi
 
-          # 单机型在 MULTI_PROFILE=y 下由 (B) 决定编哪台。
-          if ! grep -q "^CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${PROFILE}=y" .config; then
-            echo "::error::设备没被选中: CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${PROFILE}=y"
-            echo "::error::实际勾中的设备:"
-            grep -oE "^CONFIG_TARGET_DEVICE_rtl9617c_[A-Za-z0-9]+_DEVICE_[A-Za-z0-9_.-]+=y" .config \
-              | sed 's/^/::error::  /' || true
-            echo "::error::上面没有输出时，多半是 PROFILE 名与 target/linux/rtl9617c/image/Makefile 里 define Device/<name> 不一致"
-            exit 1
-          fi
+          # MULTI_PROFILE=y 下由 (B) 决定编哪几台：选中的每一台都必须被勾中。
+          for p in "${PROFILES[@]}"; do
+            if ! grep -q "^CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${p}=y" .config; then
+              echo "::error::设备没被选中: CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${p}=y"
+              echo "::error::实际勾中的设备:"
+              grep -oE "^CONFIG_TARGET_DEVICE_rtl9617c_[A-Za-z0-9]+_DEVICE_[A-Za-z0-9_.-]+=y" .config \
+                | sed 's/^/::error::  /' || true
+              echo "::error::上面没有输出时，多半是 PROFILE 名与 target/linux/rtl9617c/image/Makefile 里 define Device/<name> 不一致"
+              exit 1
+            fi
+          done
 
-          # 反向校验：只允许这一台。多勾了会一起编，白烧 runner。
+          # 反向校验：只允许选中的这些。多勾了会一起编，白烧 runner。
           EXTRA=$(grep -oE "^CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_[A-Za-z0-9_.-]+=y" .config \
-            | sed 's/.*_DEVICE_//; s/=y$//' | grep -vx "${PROFILE}" || true)
+            | sed 's/.*_DEVICE_//; s/=y$//' \
+            | grep -vxF "$(printf '%s\n' "${PROFILES[@]}")" || true)
           if [ -n "${EXTRA}" ]; then
-            echo "::error::除 ${PROFILE} 外还勾中了: ${EXTRA}（会被一起编进固件）"
+            echo "::error::除选中机型（${PROFILES[*]}）外还勾中了: ${EXTRA}（会被一起编进固件）"
             exit 1
           fi
 
-          echo "✅ MULTI_PROFILE=y / PER_DEVICE_ROOTFS=y / (B) 命中 ${PROFILE} —— DEVICE_PACKAGES 会合进 rootfs"
+          echo "✅ MULTI_PROFILE=y / PER_DEVICE_ROOTFS=y / (B) 命中 ${PROFILES[*]} —— DEVICE_PACKAGES 会合进 rootfs"
         else
           echo "✅ 多机型模式（all）：MULTI_PROFILE=y"
         fi
@@ -750,12 +808,18 @@ jobs:
         # 旧写法 '^CONFIG_TARGET.*DEVICE.*=y' 会把 CONFIG_TARGET_PER_DEVICE_ROOTFS=y 也匹配进来，
         # 被 sed 抠成 "ROOTFS"，DEVICE_NAME 变成两行 → $GITHUB_ENV 报 Invalid format '<机型>'，
         # make 明明成功、整个 step 仍判失败，产物名退化成 PonWrt_firmware_ROOTFS。
-        grep -oE '^CONFIG_TARGET_DEVICE_[A-Za-z0-9_]+_DEVICE_[A-Za-z0-9_.-]+=y' .config \
-          | sed -r 's/^CONFIG_TARGET_DEVICE_.*_DEVICE_(.*)=y$/\1/' \
-          | paste -sd'+' - > DEVICE_NAME || true
-        DN="$(cat DEVICE_NAME 2>/dev/null | tr -d '\r\n')"
-        [ -n "${DN}" ] || DN="${PROFILE}"
-        echo "DEVICE_NAME=_${DN}" >> "$GITHUB_ENV"
+        if [ "${PROFILE}" = "all" ]; then
+          # 全机型模式下 .config 里会有 10 行 CONFIG_TARGET_DEVICE_...=y，
+          # 逐个拼进 artifact 名会超过 GitHub 的 256 字符上限（还会撑爆产物名），统一用 ALL。
+          echo "DEVICE_NAME=_ALL" >> "$GITHUB_ENV"
+        else
+          grep -oE '^CONFIG_TARGET_DEVICE_[A-Za-z0-9_]+_DEVICE_[A-Za-z0-9_.-]+=y' .config \
+            | sed -r 's/^CONFIG_TARGET_DEVICE_.*_DEVICE_(.*)=y$/\1/' \
+            | paste -sd'+' - > DEVICE_NAME || true
+          DN="$(cat DEVICE_NAME 2>/dev/null | tr -d '\r\n')"
+          [ -n "${DN}" ] || DN="${PROFILE}"
+          echo "DEVICE_NAME=_${DN}" >> "$GITHUB_ENV"
+        fi
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> "$GITHUB_ENV"
 
     - name: Save toolchain cache
@@ -824,6 +888,7 @@ jobs:
           echo "RTL9617C OpenWrt ${SOC} / ${PROFILE}"
           echo ""
           echo "- 源码: ${SOURCE}@${REPO_BRANCH}"
+          echo "- 上游指纹: \`${UPSTREAM_FINGERPRINT}\`"
           echo "- SoC: \`${SOC}\`"
           echo "- 机型: \`${PROFILE}\`"
           echo "- 构建: $(date +'%Y-%m-%d %H:%M:%S %Z')"
