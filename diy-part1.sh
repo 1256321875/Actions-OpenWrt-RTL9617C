@@ -11,6 +11,8 @@
 #     - oxidns（svenshi/luci-app-oxidns）、easytier（EasyTier/luci-app-easytier）
 #     - IPK/APK 安装器（dhxdltx/IPK-installer）
 #     - 上游新插件 multiwan / client-stats / pon-bridge 直接由 rtl9617c / rtl9617c_toys feed 提供，无需在此克隆
+#     - Vantage 主题 + 仪表盘（anothaDev/luci-theme-vantage，追加 src-git feed，锁定 tag v1.4.0）
+#     - Lumen 边缘网关（xxosdev/luci-app-lumen，单包仓库，克隆到 package/custom，锁定 tag v1.2.1-r9）
 #   已移除（2026-12-17）：frpc、zerotier、homeproxy、gecoosac、FTTR、squishybird
 #
 
@@ -60,6 +62,18 @@ if ! grep -q 'src-git ipk_installer ' feeds.conf.default; then
   echo "✅ 已追加 IPK 安装器 feed: ipk_installer"
 fi
 
+# ---------------------------------------------------------
+# Vantage 主题/仪表盘 feed（anothaDev/luci-theme-vantage）
+# 仓库根目录就是标准 OpenWrt feed（子目录 luci-theme-vantage / luci-app-vantage /
+# luci-app-vantage-aps / -traffic / -tailscale / -updater），官方文档即要求
+# `src-git vantage <url>`；锁定 tag v1.4.0（与设备端手动安装的 APK 版本一致，
+# 想升级只改这里的 tag）。i18n 中文包由 luci.mk 按 po/zh_Hans 自动生成。
+# ---------------------------------------------------------
+if ! grep -q 'src-git vantage ' feeds.conf.default; then
+  echo 'src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;v1.4.0' >> feeds.conf.default
+  echo "✅ 已追加 Vantage 主题 feed: vantage (tag v1.4.0)"
+fi
+
 # --- Honk 透明代理 feed（kenzok8/openwrt-honk）---
 # 依赖的 v2ray-geoip / v2ray-geosite 在 immortalwrt/packages 的 v2ray-geodata 里已有，
 # 不要加 kenzok8/small（会与现有包重名冲突）
@@ -79,6 +93,7 @@ ADD_LUCKY=false         # luci-app-lucky（DDNS + socat）
 
 ADD_OXIDNS=true         # oxidns
 ADD_EASYTIER=true       # easytier
+ADD_LUMEN=true          # luci-app-lumen（xxosdev/luci-app-lumen，纯 C 边缘网关）
 
 # ---------------------------------------------------------
 # passwall2
@@ -144,6 +159,24 @@ if [ "$ADD_EASYTIER" = "true" ]; then
     echo "::error::EasyTier 拉取失败或结构变化"; exit 1
   fi
   rm -rf "$ET_TMP"
+fi
+
+# --- Lumen：单包仓库（仓库根目录即 Makefile），直接克隆到 package/custom ---
+# 与 oxidns 同样不走 feed；锁定 tag v1.2.1-r9（与设备端已装 APK 版本一致）。
+# 依赖：luci-base / rpcd / ucode(-mod-fs/-uci/-ubus) / libopenssl / libuci /
+#       libjson-c / nftables-json / ca-bundle（均已在 config 或由 + 依赖自动选中）。
+if [ "$ADD_LUMEN" = "true" ]; then
+  LUMEN_TMP="$(mktemp -d)/luci-app-lumen"
+  if clone https://github.com/xxosdev/luci-app-lumen "$LUMEN_TMP" v1.2.1-r9 \
+     && [ -f "$LUMEN_TMP/Makefile" ]; then
+    rm -rf "$PKG_DIR/luci-app-lumen"
+    cp -a "$LUMEN_TMP" "$PKG_DIR/luci-app-lumen"
+    rm -rf "$PKG_DIR/luci-app-lumen/.git" "$PKG_DIR/luci-app-lumen/.github"
+    echo "✅ 已就绪: luci-app-lumen (tag v1.2.1-r9)"
+  else
+    echo "::error::Lumen 拉取失败或结构变化"; exit 1
+  fi
+  rm -rf "$LUMEN_TMP"
 fi
 
 # 推进 packages feed 到包含 rust "disable ci llvm download" 修复的上游提交
