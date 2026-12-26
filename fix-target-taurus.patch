@@ -1,0 +1,201 @@
+diff --git a/.config b/.config
+index 7c4853f..de3d24c 100644
+--- a/.config
++++ b/.config
+@@ -5,13 +5,13 @@
+ # 说明：
+ #   - 机型与 PER_DEVICE_ROOTFS 由 workflow「强制目标平台与机型」步骤统一锁定，
+ #     各机型专属包（PT1500-H10 的 FXS、TYFZA1 的 rtw89 + WFO）由
+-#     target/linux/rtl9617c/image/Makefile 的 DEVICE_PACKAGES 自动并入。
++#     target/linux/taurus/image/Makefile 的 DEVICE_PACKAGES 自动并入。
+ #   - 本文件负责公共 RTL9617C 套件 + LuCI 中文 + for-zhangbin 插件组合。
+ # =========================================================================
+ 
+ # 1. 目标平台（具体机型由 workflow 覆盖）
+-CONFIG_TARGET_rtl9617c=y
+-CONFIG_TARGET_rtl9617c_generic=y
++CONFIG_TARGET_taurus=y
++CONFIG_TARGET_taurus_generic=y
+ CONFIG_TARGET_MULTI_PROFILE=y
+ CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+ 
+diff --git a/.github/workflows/openwrt-builder.yml b/.github/workflows/openwrt-builder.yml
+index 4574146..12ccba9 100644
+--- a/.github/workflows/openwrt-builder.yml
++++ b/.github/workflows/openwrt-builder.yml
+@@ -82,7 +82,7 @@ on:
+ # =========================================================
+ # 机型表（与上面 profile 下拉的 options 一一对应，改机型时两处一起改）
+ #
+-#   rtl9617c/generic —— lyq1996 / crysister 两源码都支持（10 个）:
++#   taurus/generic —— lyq1996 / crysister 两源码都支持（10 个）:
+ #     youhua_pt1500_h10_2p5g   （友华 PT1500-H10 2.5G，含原生 FXS 电话口）
+ #     youhua_pt1500_h01_2p5g   （友华 PT1500-H01 2.5G，无电话口）
+ #     youhua_pt1570_h10_cu_2p5g（友华 PT1570-H10-CU 2.5G，Wi-Fi 6 + WFO）
+@@ -366,7 +366,23 @@ jobs:
+         #   并把 TARGET_DEVICE_PACKAGES_<conf>_DEVICE_<profile> 清空，
+         #   让 image/*.mk 的清单原样生效。20 台设备各自拿自己的包，不再互相牵扯。
+         # ============================================================
+-        sed -i -E "/^CONFIG_TARGET_rtl9617c[=_]|^# CONFIG_TARGET_rtl9617c[ =_]/d" .config
++        # 上游 2026-12-22（lyq1996 d66cf2f0 / crysister 同步）起 target/linux/rtl9617c 改名为
++        # target/linux/taurus，BOARD 也从 rtl9617c 变成 taurus，CONFIG_TARGET_* 等符号全部跟着改。
++        # 这里从源码树反推 BOARD 符号，新旧两种源码都能编。
++        TGT_DIR=""
++        for d in taurus rtl9617c; do
++          if [ -f "target/linux/${d}/Makefile" ]; then TGT_DIR="${d}"; break; fi
++        done
++        if [ -z "${TGT_DIR}" ]; then
++          echo "::error::找不到 target/linux/taurus 或 target/linux/rtl9617c 的 Makefile，源码树异常"
++          exit 1
++        fi
++        TGT="$(sed -n 's/^BOARD[[:space:]]*:=[[:space:]]*//p' "target/linux/${TGT_DIR}/Makefile" | tr -d '[:space:]')"
++        [ -n "${TGT}" ] || TGT="${TGT_DIR}"
++        echo "目标平台: target/linux/${TGT_DIR} → CONFIG_TARGET_${TGT}"
++
++        # 两个历史名都清掉，避免旧 .config 残留符号与追加项冲突
++        sed -i -E "/^CONFIG_TARGET_(taurus|rtl9617c)[=_]|^# CONFIG_TARGET_(taurus|rtl9617c)[ =_]/d" .config
+         sed -i -E "/^CONFIG_TARGET_DEVICE_|^# CONFIG_TARGET_DEVICE_/d" .config
+         sed -i -E "/^CONFIG_TARGET_ALL_PROFILES|^# CONFIG_TARGET_ALL_PROFILES/d" .config
+         sed -i -E "/^CONFIG_TARGET_MULTI_PROFILE|^# CONFIG_TARGET_MULTI_PROFILE/d" .config
+@@ -387,8 +403,8 @@ jobs:
+         fi
+ 
+         {
+-          echo "CONFIG_TARGET_rtl9617c=y"
+-          echo "CONFIG_TARGET_rtl9617c_generic=y"
++          echo "CONFIG_TARGET_${TGT}=y"
++          echo "CONFIG_TARGET_${TGT}_generic=y"
+           if [ "${PROFILE}" = "all" ]; then
+             echo "CONFIG_TARGET_ALL_PROFILES=y"
+             echo "CONFIG_TARGET_MULTI_PROFILE=y"
+@@ -399,9 +415,9 @@ jobs:
+             echo "CONFIG_TARGET_PER_DEVICE_ROOTFS=y"
+             # (B) 里勾中选定的每一台（单机型只有一项，A+B 多机型时各勾一项）
+             for p in "${PROFILES[@]}"; do
+-              echo "CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${p}=y"
++              echo "CONFIG_TARGET_DEVICE_${TGT}_generic_DEVICE_${p}=y"
+               # 清空 per-device 的包覆盖，让 image/Makefile 的 DEVICE_PACKAGES 原样生效
+-              echo "CONFIG_TARGET_DEVICE_PACKAGES_rtl9617c_generic_DEVICE_${p}=\"\""
++              echo "CONFIG_TARGET_DEVICE_PACKAGES_${TGT}_generic_DEVICE_${p}=\"\""
+             done
+           fi
+         } >> .config
+@@ -410,8 +426,8 @@ jobs:
+         # 重复会让 kconfig 按「最后一个生效」，含义完全不可控。
+         echo "--- 追加后符号唯一性检查 ---"
+         for sym in \
+-          "CONFIG_TARGET_rtl9617c" \
+-          "CONFIG_TARGET_rtl9617c_generic"
++          "CONFIG_TARGET_${TGT}" \
++          "CONFIG_TARGET_${TGT}_generic"
+         do
+           n=$(grep -cE "^${sym}=" .config || true)
+           echo "  ${sym} = ${n} 处"
+@@ -422,7 +438,7 @@ jobs:
+           fi
+         done
+ 
+-        echo "✅ 已锁定 target: rtl9617c/generic  device: ${PROFILE}"
++        echo "✅ 已锁定 target: ${TGT}/generic  device: ${PROFILE}"
+         # defconfig 输出留档：后面要检查有没有 choice state 冲突。
+         # `set -e` 下用 || 显式处理，避免失败被吞掉。
+         DC_LOG="${RUNNER_TEMP}/defconfig.log"
+@@ -434,14 +450,14 @@ jobs:
+         grep -E "^(CONFIG_|# CONFIG_)" "${DC_LOG}" >/dev/null 2>&1 || true
+         tail -5 "${DC_LOG}"
+         echo "--- defconfig 之后的实际选择 ---"
+-        grep -E "^CONFIG_TARGET_(rtl9617c|DEVICE|ALL_PROFILES|MULTI_PROFILE|PER_DEVICE_ROOTFS)" .config || true
++        grep -E "^CONFIG_TARGET_(${TGT}|DEVICE|ALL_PROFILES|MULTI_PROFILE|PER_DEVICE_ROOTFS)" .config || true
+ 
+         # 任何 "changes choice state" 都说明 .config 里给同一个 choice 写了两个成员。
+         # 这种冲突 kconfig 只 warning 不报错，代价是符号被静默抹掉 —— 必须拦下。
+         if grep -q "changes choice state" "${DC_LOG}"; then
+           echo "::error::defconfig 出现 choice state 冲突（同一 choice 写了多个成员）"
+           grep -n -B2 "changes choice state" "${DC_LOG}" | sed 's/^/::error::  /'
+-          echo "::error::常见原因：同时写了 CONFIG_TARGET_MULTI_PROFILE=y 和 CONFIG_TARGET_rtl9617c_generic_DEVICE_<profile>=y"
++          echo "::error::常见原因：同时写了 CONFIG_TARGET_MULTI_PROFILE=y 和 CONFIG_TARGET_${TGT}_generic_DEVICE_<profile>=y"
+           exit 1
+         fi
+ 
+@@ -459,18 +475,18 @@ jobs:
+ 
+           # MULTI_PROFILE=y 下由 (B) 决定编哪几台：选中的每一台都必须被勾中。
+           for p in "${PROFILES[@]}"; do
+-            if ! grep -q "^CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${p}=y" .config; then
+-              echo "::error::设备没被选中: CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_${p}=y"
++            if ! grep -q "^CONFIG_TARGET_DEVICE_${TGT}_generic_DEVICE_${p}=y" .config; then
++              echo "::error::设备没被选中: CONFIG_TARGET_DEVICE_${TGT}_generic_DEVICE_${p}=y"
+               echo "::error::实际勾中的设备:"
+-              grep -oE "^CONFIG_TARGET_DEVICE_rtl9617c_[A-Za-z0-9]+_DEVICE_[A-Za-z0-9_.-]+=y" .config \
++              grep -oE "^CONFIG_TARGET_DEVICE_${TGT}_[A-Za-z0-9]+_DEVICE_[A-Za-z0-9_.-]+=y" .config \
+                 | sed 's/^/::error::  /' || true
+-              echo "::error::上面没有输出时，多半是 PROFILE 名与 target/linux/rtl9617c/image/Makefile 里 define Device/<name> 不一致"
++              echo "::error::上面没有输出时，多半是 PROFILE 名与 target/linux/${TGT_DIR}/image/Makefile 里 define Device/<name> 不一致"
+               exit 1
+             fi
+           done
+ 
+           # 反向校验：只允许选中的这些。多勾了会一起编，白烧 runner。
+-          EXTRA=$(grep -oE "^CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_[A-Za-z0-9_.-]+=y" .config \
++          EXTRA=$(grep -oE "^CONFIG_TARGET_DEVICE_${TGT}_generic_DEVICE_[A-Za-z0-9_.-]+=y" .config \
+             | sed 's/.*_DEVICE_//; s/=y$//' \
+             | grep -vxF "$(printf '%s\n' "${PROFILES[@]}")" || true)
+           if [ -n "${EXTRA}" ]; then
+diff --git a/README.md b/README.md
+index bee64e4..a458537 100644
+--- a/README.md
++++ b/README.md
+@@ -44,7 +44,7 @@
+ 
+ ## 支持机型表
+ 
+-均采用 `rtl9617c/generic` + `PER_DEVICE_ROOTFS=y`，构建系统会按机型自动合入 `target/linux/rtl9617c/image/Makefile` 中定义的专属驱动包：
++均采用 `taurus/generic` + `PER_DEVICE_ROOTFS=y`，构建系统会按机型自动合入 `target/linux/taurus/image/Makefile` 中定义的专属驱动包：
+ 
+ | `profile` | 型号 | 硬件与专属包说明 |
+ |---|---|---|
+diff --git a/configs/rtl9617c.config b/configs/rtl9617c.config
+index e140b45..4d28704 100644
+--- a/configs/rtl9617c.config
++++ b/configs/rtl9617c.config
+@@ -4,15 +4,15 @@
+ #
+ # 说明：
+ #   - 机型与 PER_DEVICE_ROOTFS 由 workflow「强制目标平台与机型」步骤统一锁定，
+-#     TYFZA1 的 rtw89 + WFO 由 target/linux/rtl9617c/image/Makefile 的
++#     TYFZA1 的 rtw89 + WFO 由 target/linux/taurus/image/Makefile 的
+ #     DEVICE_PACKAGES 自动并入；FXS 现已在 TYFZA1 上可用，改由本文件第 9 节
+ #     统一启用（PT1500-H10 仍由 DEVICE_PACKAGES 并入，不会重复构建）。
+ #   - 本文件负责公共 RTL9617C 套件 + LuCI 中文 + for-zhangbin 插件组合。
+ # =========================================================================
+ 
+ # 1. 目标平台（具体机型由 workflow 覆盖）
+-CONFIG_TARGET_rtl9617c=y
+-CONFIG_TARGET_rtl9617c_generic=y
++CONFIG_TARGET_taurus=y
++CONFIG_TARGET_taurus_generic=y
+ CONFIG_TARGET_MULTI_PROFILE=y
+ CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+ 
+diff --git a/diy-part1.sh b/diy-part1.sh
+index 3354cc1..32921e7 100755
+--- a/diy-part1.sh
++++ b/diy-part1.sh
+@@ -25,8 +25,15 @@ echo "=========================================="
+ # 修复 crysister/rtl9617c-immortalwrt 上游 image/Makefile 中的包名拼写错误：
+ # net/conntrack-tools 只产出 conntrack / conntrackd，没有名为 conntrack-tools 的包，
+ # 在 PER_DEVICE_ROOTFS=y 下会导致最后 apk 组装 rootfs 报 "conntrack-tools (no such package)"。
+-IMG_MK="target/linux/rtl9617c/image/Makefile"
+-if [ -f "$IMG_MK" ] && grep -qw 'conntrack-tools' "$IMG_MK"; then
++# 上游 2026-12-22 起 target/linux/rtl9617c 改名为 target/linux/taurus，两套目录都探测。
++IMG_MK=""
++for d in taurus rtl9617c; do
++  if [ -f "target/linux/$d/image/Makefile" ]; then
++    IMG_MK="target/linux/$d/image/Makefile"
++    break
++  fi
++done
++if [ -n "$IMG_MK" ] && grep -qw 'conntrack-tools' "$IMG_MK"; then
+   sed -i 's/\bconntrack-tools\b/conntrack/g' "$IMG_MK"
+   echo "✅ 已修正 $IMG_MK 中的 conntrack-tools -> conntrack"
+ fi

@@ -25,8 +25,15 @@ echo "=========================================="
 # 修复 crysister/rtl9617c-immortalwrt 上游 image/Makefile 中的包名拼写错误：
 # net/conntrack-tools 只产出 conntrack / conntrackd，没有名为 conntrack-tools 的包，
 # 在 PER_DEVICE_ROOTFS=y 下会导致最后 apk 组装 rootfs 报 "conntrack-tools (no such package)"。
-IMG_MK="target/linux/rtl9617c/image/Makefile"
-if [ -f "$IMG_MK" ] && grep -qw 'conntrack-tools' "$IMG_MK"; then
+# 上游 2026-12-22 起 target/linux/rtl9617c 改名为 target/linux/taurus，两套目录都探测。
+IMG_MK=""
+for d in taurus rtl9617c; do
+  if [ -f "target/linux/$d/image/Makefile" ]; then
+    IMG_MK="target/linux/$d/image/Makefile"
+    break
+  fi
+done
+if [ -n "$IMG_MK" ] && grep -qw 'conntrack-tools' "$IMG_MK"; then
   sed -i 's/\bconntrack-tools\b/conntrack/g' "$IMG_MK"
   echo "✅ 已修正 $IMG_MK 中的 conntrack-tools -> conntrack"
 fi

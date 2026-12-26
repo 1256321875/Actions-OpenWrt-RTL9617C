@@ -44,7 +44,7 @@
 
 ## 支持机型表
 
-均采用 `rtl9617c/generic` + `PER_DEVICE_ROOTFS=y`，构建系统会按机型自动合入 `target/linux/rtl9617c/image/Makefile` 中定义的专属驱动包：
+均采用 `taurus/generic` + `PER_DEVICE_ROOTFS=y`，构建系统会按机型自动合入 `target/linux/taurus/image/Makefile` 中定义的专属驱动包：
 
 | `profile` | 型号 | 硬件与专属包说明 |
 |---|---|---|
