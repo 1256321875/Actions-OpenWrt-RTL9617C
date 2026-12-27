@@ -229,10 +229,21 @@ jobs:
           -exec touch -h -d "$FUT" {} + 2>/dev/null || true
 
         # staging_dir/.prepared 不在 DIRS 里（DIRS 只有 staging_dir/host/*），单独补
+        # 工具链缓存只打包 staging_dir/host、staging_dir/toolchain-*、build_dir/*，
+        # 不含 staging_dir 根目录下的隐藏文件 .prepared，所以它缺失是缓存结构使然。
+        # tools 是否完成看的是 staging_dir/host/stamp/.tools_compile_*：
+        # 有完成戳 → 缺 .prepared 无影响（make 至多补建一次空标记，不重编 tools），只提示不告警；
+        # 没有完成戳 → 才真的需要提醒 tools 会重跑。
+        TOOLS_DONE=0
+        if ls staging_dir/host/stamp/.tools_compile_* >/dev/null 2>&1; then
+          TOOLS_DONE=1
+        fi
         for f in staging_dir/.prepared staging_dir/host/.prepared; do
           if [ -e "$f" ]; then
             touch -h -d "$FUT" "$f"
             echo "✅ 已推到未来: $f"
+          elif [ "$TOOLS_DONE" = "1" ]; then
+            echo "ℹ️ $f 不在缓存里（tools 完成戳已存在，tools 不会重编）"
           else
             echo "::warning::$f 不存在（tools 大概没编完过）"
           fi
