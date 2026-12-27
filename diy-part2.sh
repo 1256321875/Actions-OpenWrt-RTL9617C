@@ -68,6 +68,8 @@ HONK_CTL="package/feeds/honk/honk/files/control.sh"
 if [ -f "$HONK_CTL" ]; then
   OLD_RE_GREP='grep -Eq "/${1}\.ko$|/${module_path}\.ko$"'
   NEW_RE_GREP='grep -Eq "(^|/)${1}\.ko$|(^|/)${module_path}\.ko$"'
+  # 上游 kenzok8/openwrt-honk 自行修复后的写法（两种模块名合并到一组括号里）
+  UPSTREAM_RE_GREP='grep -Eq "(^|/)(${1}|${module_path})\.ko$"'
   if grep -Fq "$OLD_RE_GREP" "$HONK_CTL"; then
     # 用 awk 的字面量替换（index/substr），避开 sed 对 $ 与反斜杠的转义差异
     OLD="$OLD_RE_GREP" NEW="$NEW_RE_GREP" awk '
@@ -75,8 +77,8 @@ if [ -f "$HONK_CTL" ]; then
       { p = index($0, old); if (p > 0) $0 = substr($0, 1, p - 1) new substr($0, p + length(old)); print }
     ' "$HONK_CTL" > "$HONK_CTL.tmp" && mv "$HONK_CTL.tmp" "$HONK_CTL"
     echo "✅ 已修补 honk control.sh：modules.builtin 无路径前缀也能识别（sch_ingress 内置）"
-  elif grep -Fq "$NEW_RE_GREP" "$HONK_CTL"; then
-    echo "✅ honk control.sh 已包含 modules.builtin 修补"
+  elif grep -Fq "$NEW_RE_GREP" "$HONK_CTL" || grep -Fq "$UPSTREAM_RE_GREP" "$HONK_CTL"; then
+    echo "✅ honk control.sh 已支持 modules.builtin 无路径前缀匹配（补丁已打或上游已修复）"
   else
     echo "::warning::honk control.sh 未找到预期的 modules.builtin 检测行（上游可能已改动），请人工确认"
   fi
