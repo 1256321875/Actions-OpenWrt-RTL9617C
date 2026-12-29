@@ -7,11 +7,12 @@
 #   1) 时区 Asia/Shanghai (CST-8)
 #   2) 校验 files/www/iptv.m3u8 是否被带入（只校验，不生成）
 #   3) 修补 honk control.sh：识别 modules.builtin 中无路径前缀的 sch_ingress（否则 preflight 误报缺模块）
+#   4) 校验 MaoFan 主题文件齐全并补可执行位
 #
-# 本仓库原则：**除下面这两项，其余全部保持 ponwrt 上游默认**。
+# 本仓库原则：**除下面几项，其余全部保持 ponwrt 上游默认**。
 #   - 不改默认 LAN 地址（上游 192.168.1.1）
 #   - 不改主机名（上游 OpenWrt）
-#   - 不改主题（ponwrt 用 ImmortalWrt 的 luci feeds，默认已是 argon）
+#   - 默认主题已改为 MaoFan（Argon 主题从 configs 移除，见 diy-part1.sh 与 files/etc/config/luci）
 #   - 不加固件版本后缀（保持上游 DISTRIB_DESCRIPTION 原样）
 #
 # 想改其中任何一项时，在对应位置显式加回改写逻辑即可。
@@ -89,6 +90,38 @@ if [ -f "$HONK_CTL" ]; then
 else
   echo "::warning::未找到 honk control.sh，跳过 sch_ingress 内置检测修补"
 fi
+
+# ---------------------------------------------------------
+# 4. MaoFan 主题产物校验与收尾
+#    - diy-part1.sh 已把三件套 + STUN 解包进 files/，这里确认关键文件齐全
+#    - GitHub 网页上传可能丢失可执行位，这里统一补 chmod
+#    - 上游 luci-app-rtl9617c-pon 自带的 95-rtl9617c-argon 无需删除：
+#      它开头会检查 /www/luci-static/argon/css/cascade.css，Argon 主题
+#      移除后该文件不存在，脚本直接 exit 0 并被 /etc/init.d/boot 清掉
+# ---------------------------------------------------------
+for f in \
+  files/www/luci-static/maofan/cascade.css \
+  files/www/luci-static/maofan/login.css \
+  files/usr/share/ucode/luci/template/themes/maofan/header.ut \
+  files/usr/share/maofan/collector.uc \
+  files/etc/init.d/maofan-collector \
+  files/usr/libexec/maofan-stun \
+  files/etc/config/luci \
+  files/etc/uci-defaults/99-luci-theme-maofan; do
+  if [ ! -e "$f" ]; then
+    echo "::error::MaoFan 主题文件缺失: $f（检查 diy-part1.sh 的 add_maofan 是否成功）"
+    exit 1
+  fi
+done
+
+chmod 0755 files/etc/uci-defaults/99-luci-theme-maofan files/etc/init.d/maofan-collector files/usr/libexec/maofan-stun || true
+[ -e files/etc/uci-defaults/30-luci-theme-maofan ] && chmod 0755 files/etc/uci-defaults/30-luci-theme-maofan || true
+
+if grep -q '^CONFIG_PACKAGE_luci-theme-argon=y' .config; then
+  echo "::error::.config 中仍启用了 luci-theme-argon，应从 configs/rtl9617c.config 与 .config 中移除"
+  exit 1
+fi
+echo "✅ MaoFan 主题文件齐全，Argon 主题已从 .config 移除"
 
 echo "=========================================="
 echo "diy-part2.sh 完成"

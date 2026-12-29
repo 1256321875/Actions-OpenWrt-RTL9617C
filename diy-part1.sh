@@ -12,7 +12,9 @@
 #     - IPK/APK 安装器（dhxdltx/IPK-installer）
 #     - 上游新插件 multiwan / client-stats / pon-bridge 直接由 rtl9617c / rtl9617c_toys feed 提供，无需在此克隆
 #     - Vantage 主题 + 仪表盘（anothaDev/luci-theme-vantage，追加 src-git feed，锁定 tag v1.4.0）
+#     - MaoFan（猫饭）主题 + 仪表盘（huladabang/luci-theme-maofan，构建时下载官方 Release ipk 解包进 files/，默认主题）
 #     - Lumen 边缘网关（xxosdev/luci-app-lumen，单包仓库，克隆到 package/custom，锁定 tag v1.2.1-r9）
+#     - 已移除：luci-theme-argon（MaoFan 取代其为默认主题）
 #   已移除（2026-12-17）：frpc、zerotier、homeproxy、gecoosac、FTTR、squishybird
 #
 
@@ -193,6 +195,126 @@ if [ -f feeds.conf.default ] && \
   sed -i 's#immortalwrt/packages\.git\^7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c#immortalwrt/packages.git^a8bb6e7864de58165d50f1251a659ff7d53f2a20#' feeds.conf.default
   echo "✅ packages feed 已推进到 a8bb6e78（含 rust ci-llvm 修复）"
 fi
+
+
+# ---------------------------------------------------------
+# MaoFan（猫饭）主题 + 仪表盘（huladabang/luci-theme-maofan）
+#
+# 不把主题源码/二进制塞进本仓库：构建时从官方 GitHub Release 下载
+#   maofan-data_<ver>_all.ipk
+#   luci-app-maofan_<ver>_all.ipk
+#   luci-theme-maofan_<ver>_all.ipk
+#   maofan-stun-linux-arm64（零依赖 STUN 探测工具，RTL9617C 为 aarch64）
+# 按官方 install.sh 的「解包模式」（tar.gz 内的 data.tar.gz）直接释放到
+# files/，随后 workflow 会把 files/ 整体移进 openwrt/files 打进 rootfs。
+# 默认主题、主题注册、collector 服务启用由仓库内的
+#   files/etc/config/luci
+#   files/etc/uci-defaults/99-luci-theme-maofan
+# 负责。argon 主题已从 configs/rtl9617c.config 与 .config 中移除。
+#
+# 升级主题：同时修改 MAOFAN_TAG / MAOFAN_VER；如需校验可对照 release 的
+# SHA256SUMS.txt（脚本会自动下载并校验，校验不上会直接失败）。
+# ---------------------------------------------------------
+MAOFAN_TAG="v1.3.4"
+MAOFAN_VER="1.3.4-r1"
+MAOFAN_STUN_ASSET="maofan-stun-linux-arm64"
+
+add_maofan() {
+  local workspace files_dir tmp fname base ok ipk fx f
+  workspace="${GITHUB_WORKSPACE:-$(cd "$(dirname "$0")" && pwd)}"
+  files_dir="$workspace/files"
+  if [ ! -d "$files_dir" ]; then
+    echo "::error::未找到 files 目录: $files_dir"
+    return 1
+  fi
+
+  local pkgs="maofan-data_${MAOFAN_VER}_all.ipk luci-app-maofan_${MAOFAN_VER}_all.ipk luci-theme-maofan_${MAOFAN_VER}_all.ipk"
+
+  tmp="$(mktemp -d)"
+
+  # 下载（优先 GitHub Release，失败自动切 mao.fan 官方 CDN）
+  for fname in $pkgs $MAOFAN_STUN_ASSET SHA256SUMS.txt; do
+    ok=0
+    for base in \
+      "https://github.com/huladabang/luci-theme-maofan/releases/download/${MAOFAN_TAG}" \
+      "https://mao.fan/openwrt/theme/releases/${MAOFAN_TAG}"; do
+      if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 300 \
+           -o "$tmp/$fname" "$base/$fname"; then
+        ok=1
+        break
+      fi
+    done
+    if [ "$ok" != "1" ]; then
+      echo "::error::MaoFan 下载失败: $fname（GitHub Release 与 mao.fan CDN 均不可用）"
+      rm -rf "$tmp"
+      return 1
+    fi
+  done
+
+  # SHA256 校验（对应 release 的 SHA256SUMS.txt）
+  : > "$tmp/verify.sums"
+  for fname in $pkgs $MAOFAN_STUN_ASSET; do
+    grep -F "  $fname" "$tmp/SHA256SUMS.txt" >> "$tmp/verify.sums" || true
+  done
+  if [ -s "$tmp/verify.sums" ]; then
+    if ! (cd "$tmp" && sha256sum -c verify.sums >/dev/null); then
+      echo "::error::MaoFan 安装包 SHA256 校验失败"
+      rm -rf "$tmp"
+      return 1
+    fi
+    echo "✅ MaoFan 安装包 SHA256 校验通过"
+  else
+    echo "::warning::SHA256SUMS.txt 中未找到 MaoFan 安装包条目，跳过校验"
+  fi
+
+  # 三件套 ipk 解包（.ipk 为 tar.gz 包装，内含 data.tar.gz）→ 直接落到 files/
+  for fname in $pkgs; do
+    ipk="$tmp/$fname"
+    fx="$tmp/unpack_$(basename "$fname" .ipk)"
+    mkdir -p "$fx"
+    if ! tar -xzf "$ipk" -C "$fx"; then
+      echo "::error::解包失败: $fname"
+      rm -rf "$tmp"
+      return 1
+    fi
+    if [ ! -f "$fx/data.tar.gz" ]; then
+      echo "::error::$fname 结构异常（缺少 data.tar.gz）"
+      rm -rf "$tmp"
+      return 1
+    fi
+    if ! tar -xzf "$fx/data.tar.gz" --no-same-owner -C "$files_dir"; then
+      echo "::error::释放文件失败: $fname"
+      rm -rf "$tmp"
+      return 1
+    fi
+  done
+
+  # STUN 探测工具（aarch64 静态二进制）
+  install -D -m 0755 "$tmp/$MAOFAN_STUN_ASSET" "$files_dir/usr/libexec/maofan-stun" || {
+    echo "::error::安装 maofan-stun 失败"
+    rm -rf "$tmp"
+    return 1
+  }
+
+  rm -rf "$tmp"
+
+  # 关键文件存在性检查
+  for f in \
+    www/luci-static/maofan/cascade.css \
+    www/luci-static/maofan/login.css \
+    usr/share/ucode/luci/template/themes/maofan/header.ut \
+    usr/share/maofan/collector.uc \
+    etc/init.d/maofan-collector \
+    usr/libexec/maofan-stun; do
+    if [ ! -e "$files_dir/$f" ]; then
+      echo "::error::MaoFan 解包不完整，缺少 files/$f"
+      return 1
+    fi
+  done
+  echo "✅ MaoFan ${MAOFAN_VER} 三件套 + STUN 已解包到 files/"
+}
+
+add_maofan
 
 echo "=========================================="
 echo "diy-part1.sh 完成"
