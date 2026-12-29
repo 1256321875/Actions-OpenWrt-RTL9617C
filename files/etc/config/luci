@@ -1,1 +1,34 @@
-1
+config core 'main'
+	option lang 'zh_cn'
+	option mediaurlbase '/luci-static/maofan'
+	option resourcebase '/luci-static/resources'
+	option ubuspath '/ubus/'
+	option pollinterval '5'
+
+config internal 'languages'
+	option zh_cn '简体中文 (Simplified Chinese)'
+
+config internal 'sauth'
+	option sessionpath '/tmp/luci-sessions'
+	option sessiontime '3600'
+
+config internal 'ccache'
+	option enable '1'
+
+config internal 'themes'
+	option Maofan '/luci-static/maofan'
+	option Vantage '/luci-static/vantage'
+	option Bootstrap '/luci-static/bootstrap'
+	option BootstrapDark '/luci-static/bootstrap-dark'
+	option BootstrapLight '/luci-static/bootstrap-light'
+
+config internal 'apply'
+	option rollback '90'
+	option holdoff '4'
+	option timeout '5'
+	option display '1.5'
+
+config internal 'diag'
+	option dns 'immortalwrt.org'
+	option ping 'immortalwrt.org'
+	option route 'immortalwrt.org'
