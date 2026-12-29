@@ -43,7 +43,8 @@ luci
 uhttpd
 uhttpd-mod-ubus
 luci-mod-system
-luci-theme-argon
+# Argon 主题已移除（默认主题 MaoFan，见 diy-part1.sh / files/etc/config/luci）
+!luci-theme-argon
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 luci-i18n-package-manager-zh-cn
