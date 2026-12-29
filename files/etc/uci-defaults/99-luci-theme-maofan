@@ -1,1 +1,24 @@
-1
+#!/bin/sh
+# MaoFan（猫饭）主题首次启动收尾，在 30_luci-theme-maofan /
+# 30_luci-theme-vantage / 95-rtl9617c-argon 之后执行：
+#   1) 确保 MaoFan 主题已注册，删掉已移除的 Argon 注册项
+#   2) 当前主题为空 / argon / bootstrap* 时默认切到 MaoFan
+#   3) 启用 MaoFan 仪表盘采集服务（maofan-collector）
+# 注意：若升级前用户已主动选了 Vantage，则保持不动。
+
+uci -q set luci.themes.Maofan='/luci-static/maofan'
+uci -q delete luci.themes.Argon
+
+cur="$(uci -q get luci.main.mediaurlbase)"
+case "$cur" in
+	''|/luci-static/argon|/luci-static/bootstrap|/luci-static/bootstrap-dark|/luci-static/bootstrap-light)
+		uci -q set luci.main.mediaurlbase='/luci-static/maofan'
+		;;
+esac
+uci -q commit luci
+
+if [ -x /etc/init.d/maofan-collector ]; then
+	/etc/init.d/maofan-collector enable
+fi
+
+exit 0
