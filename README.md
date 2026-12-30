@@ -83,7 +83,7 @@
 |---|---|---|
 | `luci-app-honk` | `honk`、`kmod-sched-core`、`kmod-sched-bpf`、`kmod-veth`、`kmod-nft-queue`、`v2ray-geoip`、`v2ray-geosite` | `kenzok8/openwrt-honk` feed（`diy-part1.sh` 追加 `src-git honk`）；内核需 BTF / CGROUP_BPF / KPROBES 等 |
 | `luci-app-oxidns` | `oxidns`（核心运行时由设备端在线安装，LuCI 只做管理） | `svenshi/luci-app-oxidns`，`diy-part1.sh` 克隆到 `package/custom`（默认开机不自启） |
-| `luci-app-easytier` | `easytier`、`easytier-cli` | `EasyTier/luci-app-easytier`，`diy-part1.sh` 克隆到 `package/custom` |
+| `luci-app-easytier` | `easytier`、`easytier-cli` | `EasyTier/luci-app-easytier`，`diy-part1.sh` 克隆到 `package/custom`；构建时自动把其 `version.mk` 覆盖为 EasyTier 最新正式版（当前 `2.7.2`；上游 `version.mk` 更新滞后，仍写 `2.7.0`），失败保留上游值，并同步 LuCI 的回退默认版本 |
 | `luci-app-pkg-installer` | `pkg-installer`、`pkg-installer-apk` | `dhxdltx/IPK-installer` feed（`diy-part1.sh` 追加 `src-git ipk_installer`） |
 | `luci-app-rtl9617c-multiwan` | `rtl9617c-mwan-tcn`、`kmod-macvlan` | 上游 `rtl9617c` feed（自带）；与 pon-bridge 运行期互斥 |
 | `luci-app-rtl9617c-client-stats` | – | 上游 `rtl9617c_toys` feed（自带）；概览页增加 IPv6 / 速率 / 流量列 |
@@ -91,18 +91,18 @@
 | `luci-app-rtl9617c-iptv-v2` | `rtl9617c-iptv-m2u-joiner`、`rtl9617c-iptv-msd` | 上游 `rtl9617c` feed（`WITH_RTP2HTTPD` 显式关闭） |
 | `luci-app-upnp` | `miniupnpd` | `configs/release.config` 叠加 |
 | `luci-app-rtl9617c-status-temp` | – | 上游 `rtl9617c_toys` feed；状态页温度行 |
-| `luci-theme-vantage` + `luci-app-vantage` | 中文包 `luci-i18n-vantage-theme-zh-cn` / `luci-i18n-vantage-zh-cn` | `anothaDev/luci-theme-vantage` feed（`diy-part1.sh` 追加 `src-git vantage`，锁定 tag `v1.4.0`）；可选主题：预置 `files/etc/config/luci` 已注册 Vantage，`30_luci-theme-vantage` 不会覆盖默认主题 |
-| MaoFan（猫饭）主题 + 仪表盘 | `maofan-data`、`maofan-stun` | `diy-part1.sh` 构建时从 `huladabang/luci-theme-maofan` Release `v1.3.4-r1` 下载三件套 ipk 解包进 `files/`（SHA256 校验，aarch64 STUN）；**默认主题**（`files/etc/config/luci` + `files/etc/uci-defaults/99-luci-theme-maofan`）；Argon 主题已移除 |
-| `luci-app-lumen` | `libopenssl`、`libuci`、`libjson-c`、`nftables-json`、`rpcd`、`ucode` 等 | `xxosdev/luci-app-lumen`（`diy-part1.sh` 克隆到 `package/custom`，锁定 tag `v1.2.1-r9`）；纯 C 边缘网关：DDNS / ACME 证书 / 反向代理 / 端口转发 / IPv6 relay |
+| `luci-theme-vantage` + `luci-app-vantage` | 中文包 `luci-i18n-vantage-theme-zh-cn` / `luci-i18n-vantage-zh-cn` | `anothaDev/luci-theme-vantage` feed（`diy-part1.sh` 追加 `src-git vantage`，构建时自动取最新 tag，检测失败回退 `v1.4.0`）；可选主题：预置 `files/etc/config/luci` 已注册 Vantage，`30_luci-theme-vantage` 不会覆盖默认主题 |
+| MaoFan（猫饭）主题 + 仪表盘 | `maofan-data`、`maofan-stun` | `diy-part1.sh` 构建时自动检测 `huladabang/luci-theme-maofan` 最新 Release（当前 `v1.3.6` / `1.3.6-r1`，检测失败回退 `v1.3.6-r1`），下载三件套 ipk 解包进 `files/`（SHA256 校验，aarch64 STUN）；**默认主题**（`files/etc/config/luci` + `files/etc/uci-defaults/99-luci-theme-maofan`）；Argon 主题已移除 |
+| `luci-app-lumen` | `libopenssl`、`libuci`、`libjson-c`、`nftables-json`、`rpcd`、`ucode` 等 | `xxosdev/luci-app-lumen`（`diy-part1.sh` 克隆到 `package/custom`，构建时自动取最新 tag，当前 `v1.2.1-r9`）；纯 C 边缘网关：DDNS / ACME 证书 / 反向代理 / 端口转发 / IPv6 relay |
 
 > `diy-part1.sh` 会自动检测两套源码树差异：`crysister/rtl9617c-immortalwrt` 的 feeds 是 `immortalwrt/packages` 与 `immortalwrt/luci`，`lyq1996/rtl9617c-openwrt` 是官方 `openwrt` feeds，两套都能正常编译本组合。
 
 ### 3. Vantage / MaoFan 主题与 Lumen 边缘网关
 
 - **Vantage 主题 + 仪表盘**：`luci-theme-vantage` / `luci-app-vantage` 从 `anothaDev/luci-theme-vantage` 仓库源码编译进固件（不再依赖设备端 `apk add --allow-untrusted`），作为可选主题保留。`/etc/uci-defaults/30_luci-theme-vantage` 只在 `luci.themes.Vantage` 不存在且 `PKG_UPGRADE != 1` 时才会把默认主题设为 Vantage；预置的 `files/etc/config/luci` 已包含 Vantage 注册项，因此默认主题仍为 MaoFan。页面菜单的 **Dashboard**（`admin/dashboard`）保留。
-- **MaoFan（猫饭）主题 + 仪表盘（默认主题）**：`diy-part1.sh` 的 `add_maofan` 在构建时从 GitHub Release（备用 mao.fan CDN）下载 `maofan-data` / `luci-app-maofan` / `luci-theme-maofan` 1.3.4-r1 三件套 ipk 与 `maofan-stun-linux-arm64`，SHA256 校验后按官方解包模式释放到 `files/`。默认主题由 `files/etc/config/luci` 指定 `/luci-static/maofan`，`files/etc/uci-defaults/99-luci-theme-maofan` 负责注册主题、兜底切换与启用 `maofan-collector` 服务。**Argon 主题已从 `configs/rtl9617c.config` 与 `.config` 移除**（`.github/required-packages.txt` 里改为 `!luci-theme-argon` 校验）。
+- **MaoFan（猫饭）主题 + 仪表盘（默认主题）**：`diy-part1.sh` 的 `add_maofan` 在构建时自动检测最新 Release（优先 mao.fan `latest.json`，其次 `git ls-remote` 最新稳定 tag，再次 GitHub API；失败回退 `v1.3.6-r1`），从 GitHub Release（备用 mao.fan CDN）下载 `maofan-data` / `luci-app-maofan` / `luci-theme-maofan` 三件套 ipk 与 `maofan-stun-linux-arm64`（包版本以 Release 的 `SHA256SUMS.txt` 为准），SHA256 校验后按官方解包模式释放到 `files/`。默认主题由 `files/etc/config/luci` 指定 `/luci-static/maofan`，`files/etc/uci-defaults/99-luci-theme-maofan` 负责注册主题、兜底切换与启用 `maofan-collector` 服务。**Argon 主题已从 `configs/rtl9617c.config` 与 `.config` 移除**（`.github/required-packages.txt` 里改为 `!luci-theme-argon` 校验）。
 - **Lumen 边缘网关**：`luci-app-lumen` 由 `diy-part1.sh` 克隆 `xxosdev/luci-app-lumen` 到 `package/custom` 参与编译，菜单在 **服务 → Lumen**（动态域名 / SSL 证书 / 反向代理 / 端口转发 / 服务与维护）。默认英文界面（该包没有独立中文包）。
-- 版本锁定在 `diy-part1.sh`：Vantage 用 tag `v1.4.0`（与设备端此前手动安装的版本一致，可改 `v1.4.1`），Lumen 用 tag `v1.2.1-r9`。
+- 版本自动跟随上游（`diy-part1.sh` 默认 `auto`）：Vantage / Lumen / EasyTier 用 `git ls-remote` 取最新稳定 tag，MaoFan 取最新 Release；检测失败才回退内置版本（Vantage `v1.4.0`、Lumen `v1.2.1-r9`、MaoFan `v1.3.6-r1`；EasyTier 回退到上游 `version.mk` 原值，当前 `2.7.0`）。其中 EasyTier 特殊一点：上游 `luci-app-easytier` 的 `version.mk` 不随内核 Release 及时更新（内核已发 `v2.7.2` 时仍写 `2.7.0`，而 `easytier/Makefile` 按 `PKG_VERSION` 下载官方预编译 zip），所以脚本会检测 EasyTier 仓库最新正式 tag（并确认 aarch64 预编译包已上传）后直接覆盖 `version.mk` 的 `EASYTIER_VERSION`，同时把 LuCI 里下载/回退用的写死 `v2.7.0` 默认值改成同一版本。想临时固定：运行 `diy-part1.sh` 前设置环境变量 `VANTAGE_TAG` / `LUMEN_TAG` / `MAOFAN_TAG`（MaoFan 可同时设 `MAOFAN_VER`）/ `EASYTIER_VERSION`，或直接改脚本里的默认值。
 - 两包已写入 `configs/rtl9617c.config` 第 16 节与 `.github/required-packages.txt`，若 feed/克隆失效或依赖缺失导致被 `defconfig` 静默剔除，构建会在「校验关键包」步骤直接失败。
 
 ### 4. IPTV 与组播说明
@@ -126,7 +126,7 @@
 | `.github/required-packages.txt` | `defconfig` 后的必选包与禁装包（`!` 前缀）硬校验清单 |
 | `configs/rtl9617c.config` | RTL9617C 基准配置（公共套件 + 中文 LuCI + 附加插件组合） |
 | `configs/release.config` | 额外网络增强包（BBR / CAKE / flow offload / WireGuard / tproxy / UPnP 等），自动叠加 |
-| `diy-part1.sh` | feeds update 前：追加 `ipk_installer` / `honk` / `vantage`（tag `v1.4.0`）feed；克隆 `oxidns` / `easytier` / `luci-app-lumen`（tag `v1.2.1-r9`）到 `package/custom`；修正上游 `image/Makefile` 的 `conntrack-tools`；下载解包 MaoFan 主题三件套 + STUN 到 `files/` |
+| `diy-part1.sh` | feeds update 前：追加 `ipk_installer` / `honk` / `vantage`（自动取最新 tag）feed；克隆 `oxidns` / `easytier`（自动取 EasyTier 最新正式版并覆盖 `version.mk`） / `luci-app-lumen`（自动取最新 tag）到 `package/custom`；修正上游 `image/Makefile` 的 `conntrack-tools`；自动检测最新 MaoFan Release 并下载解包三件套 + STUN 到 `files/` |
 | `diy-part2.sh` | 配置加载后设置默认时区 `Asia/Shanghai`、校验 `files/www/iptv.m3u8` 与 MaoFan 主题文件并补可执行位 |
 | `files/etc/config/luci` | 默认 LuCI 配置：`mediaurlbase=/luci-static/maofan`，themes 只注册 MaoFan / Vantage / Bootstrap*（不含 Argon） |
 | `files/etc/uci-defaults/99-luci-theme-maofan` | 首启兜底：注册 MaoFan、清理 Argon 注册、把空/argon/bootstrap* 主题切到 MaoFan、启用 `maofan-collector` |
