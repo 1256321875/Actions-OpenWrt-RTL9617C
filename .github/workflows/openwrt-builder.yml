@@ -298,7 +298,16 @@ jobs:
           done < configs/release.config
         fi
 
-        [ -e files ] && mv files openwrt/files
+        # 把仓库里的 files/ 叠加进 openwrt/files（rootfs overlay）
+        # ⚠ 不能用 `mv files openwrt/files`：crysister/rtl9617c-immortalwrt 源码树
+        #   根目录自带 files/（只有 www/iptv.m3u8），此时 mv 会把整个 files 塞成
+        #   openwrt/files/files/，导致 MaoFan 主题、luci 默认配置全部落错位置，
+        #   diy-part2.sh 会报 “MaoFan 主题文件缺失: files/www/luci-static/maofan/cascade.css”。
+        #   这里改成递归合并（同名文件以本仓库的为准）。
+        if [ -d files ]; then
+          mkdir -p openwrt/files
+          cp -a files/. openwrt/files/
+        fi
         chmod +x "$DIY_P2_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P2_SH"
